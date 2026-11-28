@@ -1,38 +1,22 @@
 <?php
-session_start();
 header('Content-Type: application/json');
 
-// Authentication not required for now to get extra words
-
 require_once __DIR__ . '/db.php';
-if ($conn->connect_error) {
+require_once __DIR__ . '/word_generator.php';
+
+if (!isset($pdo)) {
     echo json_encode(['success' => false, 'error' => 'Database error']);
     exit;
 }
 
-$lang = $_GET['lang'] ?? 'pt';
+$lang = preg_replace('/[^a-z]/', '', strtolower($_GET['lang'] ?? 'pt')) ?: 'pt';
 $mode = (int)($_GET['mode'] ?? 1);
-
-// Generate random extra words (ignoring the daily deterministic logic)
-$words = [];
-for ($i = 0; $i < $mode; $i++) {
-    // Pick a random word that hasn't been used recently, or just a random used word if we're simulating
-    $stmt = $conn->prepare("SELECT word FROM dictionary WHERE language = ? ORDER BY RAND() LIMIT 1");
-    $stmt->bind_param("s", $lang);
-    $stmt->execute();
-    $result = $stmt->get_result();
-    
-    if ($result->num_rows > 0) {
-        $row = $result->fetch_assoc();
-        $words[] = [
-            'word' => mb_strtoupper($row['word'], 'UTF-8'),
-            'hint' => 'Palavra VIP'
-        ];
-    } else {
-        // Fallback
-        $words[] = ['word' => 'EXTRA', 'hint' => 'Palavra de segurança'];
-    }
+if (!in_array($mode, [1, 2, 4], true)) {
+    $mode = max(1, min(4, $mode));
 }
+
+// Generate unique random extra words with real sanitized hints without consuming the daily pool
+$words = generateDailyWords($pdo, $lang, $mode, false);
 
 echo json_encode(['success' => true, 'words' => $words]);
 ?>

@@ -76,6 +76,62 @@ function autoReplenishDictionary($pdo, $lang) {
     }
 }
 
+function stripAccentsForHint($str) {
+    $map = [
+        'À'=>'A','Á'=>'A','Â'=>'A','Ã'=>'A','Ä'=>'A','Å'=>'A','Ç'=>'C','È'=>'E','É'=>'E','Ê'=>'E','Ë'=>'E',
+        'Ì'=>'I','Í'=>'I','Î'=>'I','Ï'=>'I','Ñ'=>'N','Ò'=>'O','Ó'=>'O','Ô'=>'O','Õ'=>'O','Ö'=>'O','Ù'=>'U',
+        'Ú'=>'U','Û'=>'U','Ü'=>'U','Ý'=>'Y','à'=>'a','á'=>'a','â'=>'a','ã'=>'a','ä'=>'a','å'=>'a','ç'=>'c',
+        'è'=>'e','é'=>'e','ê'=>'e','ë'=>'e','ì'=>'i','í'=>'i','î'=>'i','ï'=>'i','ñ'=>'n','ò'=>'o','ó'=>'o',
+        'ô'=>'o','õ'=>'o','ö'=>'o','ù'=>'u','ú'=>'u','û'=>'u','ü'=>'u','ý'=>'y','ÿ'=>'y'
+    ];
+    return strtr($str, $map);
+}
+
+function maskSecretWordInHint($title, $hint) {
+    $lower = mb_strtolower($title, 'UTF-8');
+    $noAcc = stripAccentsForHint($lower);
+    $variants = [$lower, $noAcc];
+
+    foreach ([$lower, $noAcc] as $base) {
+        $variants[] = $base . 's';
+        $variants[] = $base . 'es';
+        $last = mb_substr($base, -1, 1, 'UTF-8');
+        if ($last === 'o' || $last === 'a' || $last === 'e') {
+            $stem = mb_substr($base, 0, -1, 'UTF-8');
+            $variants[] = $stem . 'a';
+            $variants[] = $stem . 'o';
+            $variants[] = $stem . 'as';
+            $variants[] = $stem . 'os';
+        }
+        if ($last === 'r') {
+            $stem = mb_substr($base, 0, -1, 'UTF-8');
+            $variants[] = $stem . 'ndo';
+            $variants[] = $stem . 'do';
+            $variants[] = $stem . 'da';
+        }
+    }
+
+    $variants = array_unique(array_filter($variants, function($v) {
+        return mb_strlen($v, 'UTF-8') >= 3;
+    }));
+    usort($variants, function($a, $b) {
+        return mb_strlen($b, 'UTF-8') - mb_strlen($a, 'UTF-8');
+    });
+
+    if (!empty($variants)) {
+        $escaped = array_map(function($v) { return preg_quote($v, '/'); }, $variants);
+        $pattern = '/\b(' . implode('|', $escaped) . ')\b/iu';
+        $hint = preg_replace($pattern, '_____', $hint);
+    }
+
+    // Fallback direct match for UTF-8 case-insensitive occurrences
+    $hint = preg_replace('/' . preg_quote($lower, '/') . '/iu', '_____', $hint);
+    if ($noAcc !== $lower) {
+        $hint = preg_replace('/' . preg_quote($noAcc, '/') . '/iu', '_____', $hint);
+    }
+    return $hint;
+}
+
 function fetchQuickHint($lang, $title) {
     $hint = null;
     if ($lang === 'pt') {
@@ -91,11 +147,28 @@ function fetchQuickHint($lang, $title) {
         if ($dicRes) {
             $dicData = json_decode($dicRes, true);
             if (!empty($dicData) && isset($dicData[0]['xml'])) {
-                if (preg_match('/<def>(.*?)<\/def>/s', $dicData[0]['xml'], $matches)) {
-                    $def = strip_tags($matches[1]);
-                    $def = str_replace('_', '', $def);
-                    $lines = explode("\n", trim($def));
-                    $hint = trim($lines[0]);
+                if (preg_match_all('/<def>(.*?)<\/def>/s', $dicData[0]['xml'], $matches)) {
+                    $badPrefixes = ['plural de', 'feminino de', 'masculino de', 'flexão de', 'o mesmo que', 'cf.', 'v. '];
+                    foreach ($matches[1] as $rawDef) {
+                        $def = strip_tags($rawDef);
+                        $def = str_replace('_', '', $def);
+                        foreach (explode("\n", trim($def)) as $line) {
+                            $line = trim(preg_replace('/\s+/', ' ', $line));
+                            if (mb_strlen($line, 'UTF-8') < 12) continue;
+                            $low = mb_strtolower($line, 'UTF-8');
+                            $isBad = false;
+                            foreach ($badPrefixes as $bp) {
+                                if (mb_strpos($low, $bp, 0, 'UTF-8') === 0) {
+                                    $isBad = true;
+                                    break;
+                                }
+                            }
+                            if (!$isBad) {
+                                $hint = $line;
+                                break 2;
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -115,11 +188,27 @@ function fetchQuickHint($lang, $title) {
                 $hint = $dicData[0]['meanings'][0]['definitions'][0]['definition'];
             }
         }
+        if (!$hint) {
+            $freeUrl = "https://freedictionaryapi.com/api/v1/entries/{$lang}/" . urlencode(mb_strtolower($title, 'UTF-8'));
+            $chFree = curl_init();
+            curl_setopt($chFree, CURLOPT_URL, $freeUrl);
+            curl_setopt($chFree, CURLOPT_RETURNTRANSFER, 1);
+            curl_setopt($chFree, CURLOPT_CONNECTTIMEOUT_MS, 700);
+            curl_setopt($chFree, CURLOPT_TIMEOUT_MS, 1000);
+            $freeRes = curl_exec($chFree);
+            curl_close($chFree);
+            if ($freeRes) {
+                $freeData = json_decode($freeRes, true);
+                if (isset($freeData['entries'][0]['senses'][0]['definition'])) {
+                    $hint = $freeData['entries'][0]['senses'][0]['definition'];
+                }
+            }
+        }
     }
     return $hint;
 }
 
-function generateDailyWords($pdo, $lang, $count = 7) {
+function generateDailyWords($pdo, $lang, $count = 7, $markUsed = true) {
     ensureDictionaryHintColumn($pdo);
 
     // 1. Replenish / recycle dictionary locally (instantaneous!)
@@ -128,7 +217,8 @@ function generateDailyWords($pdo, $lang, $count = 7) {
     $words = [];
     
     // Prefer words that already have a cached hint first for 0ms latency
-    $stmt = $pdo->prepare("SELECT id, word, hint FROM dictionary WHERE language = ? AND used = 0 ORDER BY (hint IS NOT NULL AND hint != '') DESC, RAND() LIMIT " . (int)$count);
+    $whereUsed = $markUsed ? "AND used = 0" : "";
+    $stmt = $pdo->prepare("SELECT id, word, hint FROM dictionary WHERE language = ? {$whereUsed} ORDER BY (hint IS NOT NULL AND hint != '') DESC, RAND() LIMIT " . (int)$count);
     $stmt->execute([$lang]);
     $results = $stmt->fetchAll();
     
@@ -163,12 +253,12 @@ function generateDailyWords($pdo, $lang, $count = 7) {
                     : "Palavra de {$len} letras que começa com '{$firstChar}'.");
         }
         
-        // Hide the secret word
-        $hint = preg_replace('/' . preg_quote($title, '/') . '/i', '_____', $hint);
+        // Hide the secret word (UTF-8, unaccented, and simple inflections)
+        $hint = maskSecretWordInHint($title, $hint);
         
         // Truncate to a reasonable length
-        if (mb_strlen($hint, 'UTF-8') > 80) {
-            $hint = mb_substr($hint, 0, 80, 'UTF-8') . '...';
+        if (mb_strlen($hint, 'UTF-8') > 150) {
+            $hint = mb_substr($hint, 0, 147, 'UTF-8') . '...';
         }
         
         $finalHint = mb_substr($hint, 0, 255, 'UTF-8');
@@ -187,8 +277,8 @@ function generateDailyWords($pdo, $lang, $count = 7) {
         ];
     }
     
-    // Mark as used
-    if (!empty($idsToMarkUsed)) {
+    // Mark as used only when requested (e.g., daily words / rooms, not extra ad words)
+    if ($markUsed && !empty($idsToMarkUsed)) {
         $placeholders = implode(',', array_fill(0, count($idsToMarkUsed), '?'));
         $updateStmt = $pdo->prepare("UPDATE dictionary SET used = 1 WHERE id IN ($placeholders)");
         $updateStmt->execute($idsToMarkUsed);
