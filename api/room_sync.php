@@ -60,23 +60,30 @@ if ($action === 'start') {
                 exit;
             }
         }
-        if ($room['status'] === 'finished' || $room['status'] === 'playing') {
-            $mode = (int)($room['mode'] ?? 1);
-            $lang = $room['language'] ?? 'pt';
-            $new_words = generateDailyWords($pdo, $lang, $mode);
-            $words_json = json_encode($new_words);
-            $stmt = $conn->prepare("UPDATE rooms SET status = 'playing', words = ?, started_at = NOW() WHERE id = ?");
-            $stmt->bind_param("si", $words_json, $room_id);
-            $stmt->execute();
-            $room['words'] = $words_json;
-        } else {
-            $stmt = $conn->prepare("UPDATE rooms SET status = 'playing', started_at = NOW() WHERE id = ?");
+        $started = false;
+        if ($room['status'] === 'waiting') {
+            $stmt = $conn->prepare("UPDATE rooms SET status = 'playing', started_at = NOW() WHERE id = ? AND status = 'waiting'");
             $stmt->bind_param("i", $room_id);
             $stmt->execute();
+            $started = ($stmt->affected_rows > 0);
+        } else if ($room['status'] === 'finished') {
+            $mode = (int)($room['mode'] ?? 1);
+            $lang = ($room['language'] ?? 'pt');
+            if ($lang === 'pt-br') $lang = 'pt';
+            $new_words = generateDailyWords($pdo, $lang, $mode);
+            $words_json = json_encode($new_words);
+            $stmt = $conn->prepare("UPDATE rooms SET status = 'playing', words = ?, started_at = NOW() WHERE id = ? AND status = 'finished'");
+            $stmt->bind_param("si", $words_json, $room_id);
+            $stmt->execute();
+            if ($stmt->affected_rows > 0) {
+                $room['words'] = $words_json;
+                $started = true;
+            }
         }
-        $room['status'] = 'playing';
-        
-        $conn->query("UPDATE room_players SET finished = 0, mistakes = 0, words_completed = 0, last_seen = NOW(), last_action = NOW() WHERE room_id = $room_id");
+        if ($started) {
+            $room['status'] = 'playing';
+            $conn->query("UPDATE room_players SET finished = 0, mistakes = 0, words_completed = 0, last_seen = NOW(), last_action = NOW() WHERE room_id = $room_id");
+        }
     }
 }
 
@@ -131,11 +138,11 @@ $conn->query("UPDATE rooms SET created_at = created_at WHERE id = $room_id"); //
 
 // --- INACTIVITY LOGIC ---
 if ($room['status'] === 'waiting') {
-    // Kick players inactive (disconnected) for > 90s
-    $conn->query("DELETE FROM room_players WHERE room_id = $room_id AND last_seen < NOW() - INTERVAL 90 SECOND AND uuid != '" . $conn->real_escape_string($room['host_uuid']) . "'");
+    // Kick players inactive (disconnected) for > 10 minutes
+    $conn->query("DELETE FROM room_players WHERE room_id = $room_id AND last_seen < NOW() - INTERVAL 600 SECOND AND uuid != '" . $conn->real_escape_string($room['host_uuid']) . "'");
 } else if ($room['status'] === 'playing') {
-    // Mark players as dead (AFK) if disconnected for > 45s OR no guess action for > 120s
-    $conn->query("UPDATE room_players SET finished = -1 WHERE room_id = $room_id AND finished = 0 AND (last_seen < NOW() - INTERVAL 45 SECOND OR last_action < NOW() - INTERVAL 120 SECOND)");
+    // Mark players as dead (AFK) if disconnected for > 3 minutes OR no guess action for > 5 minutes
+    $conn->query("UPDATE room_players SET finished = -1 WHERE room_id = $room_id AND finished = 0 AND (last_seen < NOW() - INTERVAL 180 SECOND OR last_action < NOW() - INTERVAL 300 SECOND)");
 }
 // -----------------------
 

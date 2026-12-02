@@ -185,8 +185,9 @@ while ($row = $res->fetch_assoc()) {
                     <a href="profile.php" class="text-amber-400 hover:underline font-sans font-bold"><i class="fas fa-edit"></i> Mudar Slug / Senha</a>
                 </div>
             </div>
-            <div class="flex gap-3">
+            <div class="flex flex-wrap gap-3">
                 <a href="../index.php" target="_blank" class="bg-slate-700 hover:bg-slate-600 text-white px-4 py-2 rounded-lg font-bold transition-colors text-sm flex items-center gap-1.5"><i class="fas fa-gamepad"></i> VER JOGO</a>
+                <a href="updater.php" class="bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 rounded-lg font-bold transition-colors text-sm flex items-center gap-1.5"><i class="fas fa-sync-alt"></i> ATUALIZAÇÕES</a>
                 <a href="profile.php" class="bg-blue-600 hover:bg-blue-500 text-white px-4 py-2 rounded-lg font-bold transition-colors text-sm flex items-center gap-1.5"><i class="fas fa-user-shield"></i> MEU PERFIL &amp; SLUG</a>
                 <a href="logout.php" class="bg-rose-600 hover:bg-rose-500 text-white px-4 py-2 rounded-lg font-bold transition-colors text-sm flex items-center gap-1.5"><i class="fas fa-sign-out-alt"></i> SAIR</a>
             </div>

@@ -13,6 +13,7 @@ require_once __DIR__ . '/rooms_cleanup.php';
 $input = json_decode(file_get_contents('php://input'), true);
 $mode = isset($input['mode']) ? (int)$input['mode'] : 1;
 $lang = isset($input['lang']) ? $input['lang'] : 'pt';
+if ($lang === 'pt-br') $lang = 'pt';
 $uuid = isset($input['uuid']) ? $input['uuid'] : '';
 $max_mistakes = isset($input['max_mistakes']) ? (int)$input['max_mistakes'] : 6;
 $is_private = isset($input['is_private']) ? (int)$input['is_private'] : 1;

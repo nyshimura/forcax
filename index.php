@@ -93,8 +93,8 @@
 
         <div id="toast-container" class="fixed top-16 left-1/2 -translate-x-1/2 z-[1050] flex flex-col gap-2 pointer-events-none"></div>
 
-        <div id="game-area" class="w-full flex-1 flex flex-col lg:flex-row items-center lg:items-stretch justify-center gap-2 lg:gap-6 min-h-0 hidden">
-            <div class="w-full flex-1 flex flex-col items-center justify-between min-h-0 gap-2">
+        <div id="game-area" class="w-full flex-1 flex flex-col lg:flex-row items-center lg:items-stretch justify-start lg:justify-center gap-2 lg:gap-6 min-h-0 overflow-hidden hidden">
+            <div class="w-full flex-1 flex flex-col items-center justify-between min-h-0 overflow-hidden gap-2">
                 <div id="boards-container" class="grid w-full gap-2 lg:gap-4 flex-1 min-h-0 items-center"></div>
                 
                 <div id="mistakes-info" class="text-center text-sm lg:text-base font-bold text-zinc-400 my-1 shrink-0 bg-[#18181b] border border-[#27272a] px-5 py-2 rounded-full shadow">
@@ -372,7 +372,7 @@
                 </button>
                 
                 <div class="mt-6 border-t border-slate-800 pt-6">
-                    <button onclick="openCreateRoomSettings()" class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-black uppercase tracking-wider py-4 rounded-lg transition-colors shadow-[0_0_15px_rgba(79,70,229,0.4)] mb-3">
+                    <button id="btn-profile-config-room" onclick="openCreateRoomSettings()" class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-black uppercase tracking-wider py-4 rounded-lg transition-colors shadow-[0_0_15px_rgba(79,70,229,0.4)] mb-3 hidden">
                         <i class="fas fa-cog mr-2"></i> CONFIGURAR SALA
                     </button>
                     
@@ -561,6 +561,6 @@
         </div>
     </div>
 
-    <script type="module" src="js/main.js?v=11"></script>
+    <script type="module" src="js/main.js?v=15"></script>
 </body>
 </html>

@@ -1,0 +1,7 @@
+{
+  "version": "1.2.0",
+  "updated_at": "2026-12-02",
+  "repo": "nyshimura/forcax",
+  "branch": "main",
+  "notes": "Correções de multiplayer (inatividade, palavras iguais, empate), ranking global Top 10, dicionário PT-BR curado, layout responsivo, GA4 e sistema de atualização."
+}

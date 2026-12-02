@@ -66,8 +66,8 @@ export const renderLiveRacePlayersHtml = (players, maxMistakes, roomStatus, isCo
             statusPill = `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-rose-500/15 text-rose-400 border border-rose-500/30"><i class="fas fa-skull"></i> Enforcado</span>`;
         } else if (isPlaying) {
             const idle = parseInt(p.idle_seconds || 0);
-            const timeLeft = Math.max(0, 120 - idle);
-            const timerColor = timeLeft <= 20 ? 'text-rose-400 animate-pulse' : (timeLeft <= 45 ? 'text-amber-400' : 'text-slate-400');
+            const timeLeft = Math.max(0, 300 - idle);
+            const timerColor = timeLeft <= 30 ? 'text-rose-400 animate-pulse' : (timeLeft <= 60 ? 'text-amber-400' : 'text-slate-400');
             statusPill = `
                 <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
                     <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping"></span> Jogando
@@ -664,6 +664,18 @@ export const syncRoom = async (action = 'update') => {
         isSyncing = false;
     }
 };
+
+// Immediately refresh presence when returning to the tab on mobile/Android/iOS
+document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && state.currentRoom && state.currentRoom.code) {
+        syncRoom('ping');
+    }
+});
+window.addEventListener('focus', () => {
+    if (state.currentRoom && state.currentRoom.code) {
+        syncRoom('ping');
+    }
+});
 
 export const requestJoinRoom = async (code) => {
     if (window.adWatchedForRoom !== code) {

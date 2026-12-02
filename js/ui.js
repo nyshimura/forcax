@@ -42,6 +42,11 @@ export const openProfile = () => {
     if(input) input.value = state.playerName || '';
     const preview = document.getElementById('profile-avatar-preview');
     if(preview) preview.src = 'https://api.dicebear.com/9.x/adventurer/svg?seed=' + encodeURIComponent(state.playerName || 'Visitante');
+    const configRoomBtn = document.getElementById('btn-profile-config-room');
+    if (configRoomBtn) {
+        const canConfigRoom = Boolean(state.currentRoom && state.currentRoom.code && (state.amIHost || state.amICohost));
+        configRoomBtn.classList.toggle('hidden', !canConfigRoom);
+    }
     document.getElementById('profile-modal').classList.remove('hidden');
 };
 

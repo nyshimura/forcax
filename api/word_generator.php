@@ -134,45 +134,7 @@ function maskSecretWordInHint($title, $hint) {
 
 function fetchQuickHint($lang, $title) {
     $hint = null;
-    if ($lang === 'pt') {
-        $dicUrl = "https://api.dicionario-aberto.net/word/" . urlencode(mb_strtolower($title, 'UTF-8'));
-        $chDic = curl_init();
-        curl_setopt($chDic, CURLOPT_URL, $dicUrl);
-        curl_setopt($chDic, CURLOPT_RETURNTRANSFER, 1);
-        curl_setopt($chDic, CURLOPT_CONNECTTIMEOUT_MS, 700);
-        curl_setopt($chDic, CURLOPT_TIMEOUT_MS, 1000);
-        $dicRes = curl_exec($chDic);
-        curl_close($chDic);
-        
-        if ($dicRes) {
-            $dicData = json_decode($dicRes, true);
-            if (!empty($dicData) && isset($dicData[0]['xml'])) {
-                if (preg_match_all('/<def>(.*?)<\/def>/s', $dicData[0]['xml'], $matches)) {
-                    $badPrefixes = ['plural de', 'feminino de', 'masculino de', 'flexão de', 'o mesmo que', 'cf.', 'v. '];
-                    foreach ($matches[1] as $rawDef) {
-                        $def = strip_tags($rawDef);
-                        $def = str_replace('_', '', $def);
-                        foreach (explode("\n", trim($def)) as $line) {
-                            $line = trim(preg_replace('/\s+/', ' ', $line));
-                            if (mb_strlen($line, 'UTF-8') < 12) continue;
-                            $low = mb_strtolower($line, 'UTF-8');
-                            $isBad = false;
-                            foreach ($badPrefixes as $bp) {
-                                if (mb_strpos($low, $bp, 0, 'UTF-8') === 0) {
-                                    $isBad = true;
-                                    break;
-                                }
-                            }
-                            if (!$isBad) {
-                                $hint = $line;
-                                break 2;
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    } else if ($lang === 'en' || $lang === 'es') {
+    if ($lang === 'en' || $lang === 'es') {
         $dicUrl = "https://api.dictionaryapi.dev/api/v2/entries/{$lang}/" . urlencode(mb_strtolower($title, 'UTF-8'));
         $chDic = curl_init();
         curl_setopt($chDic, CURLOPT_URL, $dicUrl);
@@ -209,6 +171,7 @@ function fetchQuickHint($lang, $title) {
 }
 
 function generateDailyWords($pdo, $lang, $count = 7, $markUsed = true) {
+    if ($lang === 'pt-br') $lang = 'pt';
     ensureDictionaryHintColumn($pdo);
 
     // 1. Replenish / recycle dictionary locally (instantaneous!)

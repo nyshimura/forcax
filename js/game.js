@@ -152,25 +152,27 @@ export const buildBoards = (mode) => {
     const container = document.getElementById('boards-container');
     if (!container) return;
     const gridCols = mode === 4
-        ? 'grid-cols-2 max-w-4xl mx-auto'
-        : (mode === 2 ? 'grid-cols-1 md:grid-cols-2 max-w-4xl mx-auto' : 'grid-cols-1 max-w-md lg:max-w-2xl mx-auto');
-    container.className = `grid w-full gap-1.5 sm:gap-3 lg:gap-4 ${gridCols}`;
+        ? 'grid-cols-1 md:grid-cols-2 max-w-4xl mx-auto'
+        : (mode === 2 ? 'grid-cols-1 max-w-2xl mx-auto' : 'grid-cols-1 max-w-md lg:max-w-2xl mx-auto');
+    container.className = `grid w-full gap-2 sm:gap-3 lg:gap-4 flex-1 min-h-0 overflow-y-auto content-start md:content-center py-1 ${gridCols}`;
     container.innerHTML = '';
 
     const isQuarteto = mode === 4;
     const isSolo = mode === 1;
     const svgSize = isSolo
         ? 'w-20 h-20 sm:w-28 sm:h-28 lg:w-36 lg:h-36'
-        : (isQuarteto ? 'w-10 h-10 sm:w-14 sm:h-14 lg:w-20 lg:h-20' : 'w-14 h-14 sm:w-20 sm:h-20 lg:w-28 lg:h-28');
-    const slotSize = isSolo
-        ? 'w-8 h-10 sm:w-12 sm:h-14 lg:w-14 lg:h-16 text-xl sm:text-3xl lg:text-4xl'
-        : (isQuarteto ? 'w-4 h-6 sm:w-6 sm:h-8 lg:w-9 lg:h-11 text-sm sm:text-base lg:text-xl' : 'w-6 h-8 sm:w-8 sm:h-10 lg:w-11 lg:h-13 text-lg lg:text-2xl');
-    const padding = isQuarteto ? 'p-1.5 sm:p-2 lg:p-3' : (isSolo ? 'p-4 lg:p-6' : 'p-2 sm:p-3 lg:p-4');
+        : (isQuarteto ? 'w-9 h-9 sm:w-14 sm:h-14 lg:w-20 lg:h-20' : 'w-14 h-14 sm:w-20 sm:h-20 lg:w-24 lg:h-24');
+    const maxSlotPx = isSolo ? 56 : (isQuarteto ? 42 : 48);
+    const padding = isQuarteto ? 'p-2 sm:p-3' : (isSolo ? 'p-4 lg:p-6' : 'p-3 sm:p-4');
 
     state.gameState.words.forEach((w, i) => {
+        const len = Math.max(1, w.length || 5);
+        const textSize = len >= 11
+            ? 'text-xs sm:text-base lg:text-xl'
+            : (len >= 8 ? 'text-sm sm:text-xl lg:text-2xl' : (isSolo ? 'text-xl sm:text-3xl lg:text-4xl' : 'text-base sm:text-xl lg:text-2xl'));
         let slotsHtml = '';
-        for(let j=0; j<w.length; j++) {
-            slotsHtml += `<div id="slot-${i}-${j}" class="${slotSize} bg-[#1a1a1b] border-2 border-[#3a3a3c] rounded flex items-center justify-center font-black text-white shrink-0"></div>`;
+        for (let j = 0; j < len; j++) {
+            slotsHtml += `<div id="slot-${i}-${j}" style="flex: 1 1 0%; min-width: 0; max-width: ${maxSlotPx}px; aspect-ratio: 4 / 5;" class="${textSize} bg-[#1a1a1b] border-2 border-[#3a3a3c] rounded flex items-center justify-center font-black text-white leading-none"></div>`;
         }
 
         container.innerHTML += `
@@ -203,7 +205,7 @@ export const buildBoards = (mode) => {
                         <line id="hm-${i}-10" x1="81" y1="46" x2="89" y2="46" class="opacity-0 stroke-rose-500" stroke-width="3.5" />
                     </svg>
                 </div>
-                <div class="flex flex-wrap items-center justify-center gap-0.5 sm:gap-1">${slotsHtml}</div>
+                <div class="w-full flex flex-nowrap items-center justify-center gap-1 sm:gap-1.5 px-1">${slotsHtml}</div>
                 <div id="hint-box-${i}" class="text-[10px] sm:text-xs text-yellow-500 mt-1 text-center hidden w-full px-1 italic line-clamp-2 leading-tight">
                     ${(w.hint || 'Sem dica disponível').replace(/'/g, "\\'")}
                 </div>
@@ -649,25 +651,36 @@ export const showEndgame = async (data) => {
         ? data.full_words
         : (state.gameState.words ? state.gameState.words.map(w => w.word).filter(w => w && !w.includes('?')) : []);
 
+    const normalizeWord = (s) => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim();
+
     for (let i = 0; i < wordsForWiki.length; i++) {
         const word = wordsForWiki[i];
+        const localHint = (state.gameState.words && state.gameState.words[i] && state.gameState.words[i].hint)
+            ? state.gameState.words[i].hint
+            : '';
+        const wikiEl = document.getElementById(`wiki-${i}`);
         try {
-            const searchRes = await fetch(`https://${lang}.wikipedia.org/w/api.php?action=query&list=search&srsearch=${word}&utf8=&format=json&origin=*`);
+            const searchRes = await fetch(`https://${lang}.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(word)}&utf8=&format=json&origin=*`);
             const searchData = await searchRes.json();
-            
-            if (searchData.query && searchData.query.search && searchData.query.search.length > 0) {
-                const titleParam = encodeURIComponent(searchData.query.search[0].title);
+
+            const firstHit = (searchData.query && searchData.query.search && searchData.query.search.length > 0)
+                ? searchData.query.search[0]
+                : null;
+            const normWord = normalizeWord(word);
+            const normTitle = firstHit ? normalizeWord(firstHit.title) : '';
+
+            if (firstHit && (normTitle === normWord || normTitle.startsWith(normWord + ' '))) {
+                const titleParam = encodeURIComponent(firstHit.title);
                 const res = await fetch(`https://${lang}.wikipedia.org/api/rest_v1/page/summary/${titleParam}`);
                 const summary = await res.json();
-                const wikiEl = document.getElementById(`wiki-${i}`);
-                if (wikiEl) wikiEl.innerHTML = summary.extract || 'Nenhum resumo enciclopédico encontrado para esta palavra.';
+                if (wikiEl) {
+                    wikiEl.innerHTML = summary.extract || localHint || 'Nenhum resumo encontrado para esta palavra.';
+                }
             } else {
-                const wikiEl = document.getElementById(`wiki-${i}`);
-                if(wikiEl) wikiEl.innerText = 'Nenhum verbete encontrado na enciclopédia para esta palavra.';
+                if (wikiEl) wikiEl.innerText = localHint || 'Nenhum verbete exato encontrado na enciclopédia para esta palavra.';
             }
         } catch (e) {
-            const wikiEl = document.getElementById(`wiki-${i}`);
-            if(wikiEl) wikiEl.innerText = 'Não foi possível carregar o resumo.';
+            if (wikiEl) wikiEl.innerText = localHint || 'Não foi possível carregar o resumo.';
         }
     }
 
